@@ -33,7 +33,7 @@ export const contextSchema = z.object({
     orderID: z.string(),
 })
 
-const searchTool = new TavilySearch({
+export const searchTool = new TavilySearch({
     maxResults: 5,
     searchDepth: "basic"
 });
@@ -56,7 +56,7 @@ const tools = [
 
 const needApprovalTool = ["cancel_order", "request_refund"];
 
-const llm = new ChatGroq({
+export const llm = new ChatGroq({
     model: "openai/gpt-oss-120b",
 })
 
@@ -203,7 +203,7 @@ const agent = async (req, res) => {
 
     // console.log("thread_id :- ", config.thread_id)
     try {
-        const result = await graph.invoke({
+        const result = await graph.stream({
             messages: [{ role: "user", content: message }],
         },
             {
@@ -211,9 +211,13 @@ const agent = async (req, res) => {
                 context: {
                     userID: user._id.toString(),
                     orderID: orderID?.toString() || ""
-                }
+                },
+                streamMode: "messages"
             }
         )
+
+
+
         console.log("--------result-----", result.messages.at(-1))
         if (result.__interrupt__) {
             return res.status(200).json({
@@ -221,6 +225,7 @@ const agent = async (req, res) => {
                 toolName: result.messages.at(-1).tool_calls[0].name
             })
         }
+        
         console.log("result:--", result)
         const lastMessage = result.messages.at(-1)
         res.status(200).json({ message: result.messages.at(-1).content })

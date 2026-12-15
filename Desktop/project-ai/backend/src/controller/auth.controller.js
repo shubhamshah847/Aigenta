@@ -1,6 +1,15 @@
 import config from '../config/config.js'
 import userModel from "../model/user.model.js"
 import jwt from 'jsonwebtoken'
+
+const cookieOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+    path: '/',
+    maxAge: 7 * 24 * 60 * 60 * 1000
+}
+
 export const userRegister = async (req, res) => {
     const { name, email, password , phone} = req.body
    if(! name || ! email || ! password ||! phone){
@@ -24,7 +33,7 @@ export const userRegister = async (req, res) => {
         }, config.JWT_SECRET_KEY, {
             expiresIn: "7d"
         })
-        res.cookie('token', token)
+        res.cookie('token', token, cookieOptions)
         res.status(201).json({
             message: "user created successfully"
         })
@@ -68,7 +77,7 @@ export const userLogin = async (req, res) => {
         }, config.JWT_SECRET_KEY, {
             expiresIn: "7d"
         })
-        res.cookie('token', token)
+        res.cookie('token', token, cookieOptions)
         res.status(200).json({
             message: "user login successfully"
         })
@@ -80,4 +89,16 @@ export const userLogin = async (req, res) => {
     }
 
 
+}
+
+export const userLogout = (_req, res) => {
+    res.clearCookie('token', {
+        httpOnly: cookieOptions.httpOnly,
+        secure: cookieOptions.secure,
+        sameSite: cookieOptions.sameSite,
+        path: cookieOptions.path
+    })
+    return res.status(200).json({
+        message: "user logout successfully"
+    })
 }

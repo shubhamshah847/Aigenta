@@ -8,6 +8,7 @@ import connectToDb from './src/config/db.js'
 connectToDb()
 
 import cookieParser from 'cookie-parser'
+import cors from 'cors'
 import router from './src/routes/auth.routes.js'
 import { agent, approvalCommmand } from './src/utils/agentGraph.js'
 import authMiddleware from './src/middleware/auth.middleware.js'
@@ -17,14 +18,27 @@ import upload from './src/utils/multer.js'
 import { getPdfFiles, queryUser, uploadPdf } from './src/controller/rag.controller.js'
 import conversationRouter from './src/routes/conversation.routes.js'
 
-const port = process.env.PORT
+const port = Number(process.env.PORT || 9000)
 const app = express()
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
 
+const allowedOrigins = (process.env.FRONTEND_URL || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+
 app.use(express.json())
 app.use(cookieParser())
+app.use(cors({
+    origin(origin, callback) {
+        if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+            return callback(null, true)
+        }
+        return callback(new Error('Origin not allowed by CORS'))
+    },
+    credentials: true
+}))
 app.use('/public', express.static(path.join(currentDirectory, 'public')))
-app.use(express.static(path.join(currentDirectory, 'ui')))
 
 app.use('/auth', router)
 app.post('/agent', authMiddleware, agent)
@@ -35,7 +49,6 @@ app.post('/upload-pdf', upload.single('pdf'), authMiddleware, uploadPdf)
 app.post('/user-query', authMiddleware, queryUser)
 app.get('/pdfs', authMiddleware, getPdfFiles)
 app.use('/conversations', conversationRouter)
-
 
 
 app.listen(port, () => {

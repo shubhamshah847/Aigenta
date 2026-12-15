@@ -13,6 +13,10 @@ const messageSchema = new mongoose.Schema(
       required: true,
       index: true
     },
+    conversationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Conversation"
+    },
     role: {
       type: String,
       enum: ["user", "assistant"],
@@ -21,11 +25,15 @@ const messageSchema = new mongoose.Schema(
     content: {
       type: String,
       required: true
+    },
+    fileName: {
+      type: String
     }
   },
   { timestamps: true }
 );
 
 messageSchema.index({ threadId: 1, createdAt: 1 });
+messageSchema.index({ conversationId: 1, createdAt: 1 });
 
 export default mongoose.model("Message", messageSchema);

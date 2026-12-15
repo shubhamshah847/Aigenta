@@ -5,6 +5,7 @@ const router = Router()
 
 router.post('/user/register',authController.userRegister)
 router.post('/user/login',authController.userLogin)
+router.post('/user/logout', authController.userLogout)
 router.get('/session', authMiddleware, (req, res) => {
     const userId = req.user._id;
     res.status(200).json({

@@ -12,17 +12,22 @@ const conversationSchema = new mongoose.Schema(
     threadId: {
       type: String,
       required: true,
-      unique: true
+      index: true
     },
 
     title: {
       type: String,
       default: "New Chat",
       trim: true
+    },
+    messageStorageVersion: {
+      type: Number,
+      default: 1
     }
   },
   {
-    timestamps: true
+    timestamps: true,
+    autoIndex: false
   }
 );
 

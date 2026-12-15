@@ -14,9 +14,9 @@ const router = Router();
 router.use(authMiddleware);
 router.post("/", createConversation);
 router.get("/", getConversations);
-router.get("/:threadId", getConversation);
-router.get("/:threadId/messages", getConversationMessages);
-router.patch("/:threadId", updateConversation);
-router.delete("/:threadId", deleteConversation);
+router.get("/:conversationId", getConversation);
+router.get("/:conversationId/messages", getConversationMessages);
+router.patch("/:conversationId", updateConversation);
+router.delete("/:conversationId", deleteConversation);
 
 export default router;

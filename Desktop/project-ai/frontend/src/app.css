@@ -1,0 +1,25 @@
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.composer-tools { gap: 12px; }
+.pdf-select:disabled { opacity: .65; cursor: not-allowed; }
+.suggestion-card:disabled { cursor: not-allowed; opacity: .55; }
+.message-content.markdown-content { white-space: normal; }
+.markdown-content > :first-child { margin-top: 0; }
+.markdown-content > :last-child { margin-bottom: 0; }
+.markdown-content p, .markdown-content ul, .markdown-content ol { margin: 0 0 10px; }
+.markdown-content ul, .markdown-content ol { padding-left: 21px; }
+.markdown-content h1, .markdown-content h2, .markdown-content h3 { margin: 15px 0 8px; font-size: 1.05em; }
+.markdown-content code { padding: 2px 4px; border-radius: 4px; background: #8882; }
+
+@media (max-width: 430px) {
+  .composer-tools { gap: 6px; }
+  .pdf-select { max-width: 140px; }
+}
