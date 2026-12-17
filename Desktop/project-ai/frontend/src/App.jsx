@@ -148,7 +148,6 @@ function MessageContent({ content, onCopyCode }) {
 
 function ThinkingMessage({ pending }) {
   if (!pending) return null
-  const steps = Array.isArray(pending.steps) ? pending.steps : []
   return (
     <article className="message assistant">
       <span className="message-avatar"><AssistantIcon /></span>
@@ -158,7 +157,7 @@ function ThinkingMessage({ pending }) {
           ? <div className="typing-indicator" role="status" aria-label="Aigenta is responding"><span /><span /><span /></div>
           : <div className="thinking-card" role="status" aria-live="polite">
               <div className="thinking-head"><span className="thinking-orb" /><span>{pending.title}</span></div>
-              {steps.map((step, index) => (
+              {pending.steps.map((step, index) => (
                 <div className={`thinking-step${index === 0 ? ' active' : ''}`} key={step}>
                   <span className="step-indicator" />
                   <span>{step}</span>
@@ -760,18 +759,9 @@ export default function App() {
         throw new Error('Your session has expired. Sign in again to continue.')
       }
       if (!response.ok) throw new Error(parseErrorMessage(body, 'I could not answer that right now.'))
-
-      let data = null
-      try {
-        data = body ? JSON.parse(body) : null
-      } catch {
-        data = null
-      }
-
-      const answer = typeof data?.message === 'string' ? data.message : body
       setMessages((current) => [...current, {
         role: 'assistant',
-        content: answer || 'I could not find a response for that question.',
+        content: body || 'I could not find a response for that question.',
         fileName: selectedPdf
       }])
       try {
@@ -803,12 +793,10 @@ export default function App() {
       if (!response.ok) throw new Error(parseErrorMessage(body, 'Could not load this conversation.'))
       const data = JSON.parse(body)
       const threadFile = [...(data.messages || [])].reverse().find((item) => item.fileName)?.fileName
-      const restoredMessages = (data.messages || [])
-        .filter((item) => item.content !== overviewPrompt)
-        .map((item) => ({ role: item.role, content: item.content, fileName: item.fileName }))
-
       setSelectedPdf(typeof threadFile === 'string' && availablePdfFiles.includes(threadFile) ? threadFile : '')
-      setMessages(restoredMessages)
+      setMessages((data.messages || [])
+        .filter((item) => item.content !== overviewPrompt)
+        .map((item) => ({ role: item.role, content: item.content, fileName: item.fileName })))
       setActiveConversationId(conversationId)
       setMobileSidebarOpen(false)
     } catch (error) {
@@ -904,6 +892,7 @@ export default function App() {
             <Icon><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></Icon>
             <span>New conversation</span><kbd>⌘ K</kbd>
           </button>
+
           <div className="sidebar-section uploaded-documents">
             <p className="section-label">UPLOADED DOCUMENTS</p>
             {pdfFiles.length
@@ -954,7 +943,7 @@ export default function App() {
             <div className="conversation-list">
               {conversations.map((item) => (
                 <div className={`conversation-item${item._id === activeConversationId ? ' active' : ''}`} key={item._id}>
-                  <button className="conversation-select" type="button" title={item.title} onClick={() => void openConversation(item._id)} disabled={isBusy}>
+                  <button className="conversation-select" type="button" title={item.title} onClick={() => void openConversation(item._id)}>
                     {item.title}
                   </button>
                   <span className="conversation-actions">
@@ -1093,8 +1082,8 @@ export default function App() {
               <div className="welcome">
                 <div className="welcome-icon"><Icon viewBox="0 0 48 48"><rect x="7" y="5" width="27" height="35" rx="5" stroke="currentColor" strokeWidth="2" /><path d="M17 16h9M17 22h13M17 28h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="m33 29 2.2 4.8L40 36l-4.8 2.2L33 43l-2.2-4.8L26 36l4.8-2.2L33 29Z" fill="currentColor" /></Icon></div>
                 <p className="eyebrow">YOUR DOCUMENT, UNDERSTOOD</p>
-                <h1>Stop scrolling.<br /><span>Start asking.</span></h1>
-                <p className="welcome-description">Upload your PDF and ask what you want to know. Every answer comes straight from your own document.</p>
+                <h1>Make sense of<br /><span>what you're reading.</span></h1>
+                <p className="welcome-description">Drop in a PDF and ask anything. Get clear, grounded answers from your document, not the whole internet.</p>
                 <button
                   className="upload-dropzone"
                   type="button"
