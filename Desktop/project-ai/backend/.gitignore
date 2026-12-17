@@ -5,18 +5,9 @@
 !.env.example
 
 # Unrelated application modules
-src/controller/agent.controller.js
 src/controller/ticket.controller.js
 src/controller/order.controller.js
-src/controller/calendar.controller.js
 src/routes/order.routes.js
-
-# Google OAuth credentials and tokens
-tokens.json
-credentials.json
-client_secret*.json
-google-credentials*.json
-.oauth*
 
 # Dependencies
 node_modules/

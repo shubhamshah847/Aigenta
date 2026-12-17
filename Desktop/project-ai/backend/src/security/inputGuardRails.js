@@ -23,7 +23,7 @@ class inputGuardRails {
 
 
 
-export const GuardRailsChat = async (message) => {
+export const GuardRailsInputCheck = async (message) => {
     if (!message) {
         return
     }
@@ -63,5 +63,8 @@ Rules:
     }
     const guardailsResponse = inputGuardRails.fromJson(data)
     console.log(guardailsResponse)
+    if(!guardailsResponse.is_safe){
+       return  guardailsResponse.response
+    }
     return guardailsResponse
 }

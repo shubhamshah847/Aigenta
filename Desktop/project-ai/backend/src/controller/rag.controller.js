@@ -6,7 +6,8 @@ import fs from "node:fs/promises"
 import { ChatGroq } from "@langchain/groq"
 import embeddings from '../utils/ragPipeline.js';
 import { documentModel } from '../db/db.js';
-import { GuardRailsChat } from '../utils/inputGuardRails.js';
+import { GuardRailsInputCheck } from '../security/inputGuardRails.js';
+import { InputSecurePipeline, OutputSecurePipeline } from '../security/SecurePipeline.js';
 import { agentController } from '../controller/agent.controller.js'
 import Conversation from '../model/conversation.model.js';
 import Message from '../model/message.model.js';
@@ -251,10 +252,6 @@ export const getPdfFiles = async (req, res) => {
         return res.status(500).json({ message: "something went wrong" })
     }
 }
-
-
-
-
 export const queryUser = async (req, res) => {
 
     const { message } = req.body
@@ -281,6 +278,18 @@ export const queryUser = async (req, res) => {
     if (typeof fileName !== "string") {
         return res.status(400).json({ message: "invalid file name" })
     }
+    const response = await GuardRailsInputCheck(message)
+    if (!response || response.is_safe === false) {
+        return res.status(400).json({
+            message: "Input invalid — may be violent, self-harm, or sexually harmful"
+        });
+    }
+    const inputValidation = await new InputSecurePipeline().process(message)
+    if (inputValidation.isSafe === false) {
+        return res.status(400).json({
+            message: "Input invalid — may be violent, self-harm, or sexually harmful"
+        });
+    }
     const isFileExists = await documentModel.exists({
         thread_id: documentThreadId,
         documentName: fileName
@@ -289,12 +298,6 @@ export const queryUser = async (req, res) => {
         return res.status(400).json({ message: "you are not a authenticated user" })
     }
     await countTokens(message)
-    const response = await GuardRailsChat(message)
-    if (response.is_safe === false) {
-        return res.status(400).json({
-            message: "Input invalid — may be violent, self-harm, or sexually harmful"
-        });
-    }
     try {
         await ensureConversationStorage()
         const conversation = await Conversation.findOne({
@@ -358,18 +361,25 @@ export const queryUser = async (req, res) => {
         if (typeof finalAnswer !== "string") {
             throw new Error("LLM returned a non-text response")
         }
+        const outputValidation = await new OutputSecurePipeline().process(finalAnswer)
+        const cleanedAnswer = outputValidation.output
+        if (!cleanedAnswer || outputValidation.isSafe === false) {
+            return res.status(400).json({
+                message: "Output invalid — may be violent, self-harm, or sexually harmful"
+            });
+        }
 
         await Message.create({
             userId: userID,
             threadId: documentThreadId,
             conversationId: conversation._id,
             role: "assistant",
-            content: finalAnswer,
+            content: cleanedAnswer,
             fileName
         })
 
         // 4. Send response
-        return res.status(200).send(finalAnswer);
+        return res.status(200).send(cleanedAnswer);
 
     } catch (err) {
         console.log(err)

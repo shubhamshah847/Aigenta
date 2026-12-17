@@ -20,12 +20,6 @@ const agentSchema = new mongoose.Schema(
       default: ""
     },
 
-    // provider: {
-    //   type: String,
-    //   enum: ["openai", "google", "groq"],
-    //   required: true
-    // },
-
     // model: {
     //   type: String,
     //   required: true
