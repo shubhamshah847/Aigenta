@@ -7,33 +7,36 @@ const sessionSchema = mongoose.Schema({
         required: [true, "Account must be associated with a user"],
         index: true
     },
-    refreshTokenHash:{
-        type:String,
-        required:[true,"refresh token hash is required"]
+    refreshTokenHash: {
+        type: String,
+        required: [true, "refresh token hash is required"]
     },
-    ip:{
-        type:String,
-        required:[true,"ip is required"]
+    ip: {
+        type: String,
+        required: [true, "ip is required"]
     },
-    userAgent:{
-        type:String,
-        required:[true,"Agent is required"]
+    userAgent: {
+        type: String,
+        required: [true, "Agent is required"]
     },
-    revoke:{
-        type:Boolean,
-        required:[true,"revoke value is required"]
+    revoke: {
+        type: Boolean,
+        required: [true, "revoke value is required"]
     }
-},{timestamps:true})
+}, { timestamps: true })
 
-sessionSchema.pre("save",async()=>{
-    if(!this.isModified('refreshTokenHash')){
-        return 
+sessionSchema.pre("save", async () => {
+    if (!this.isModified('refreshTokenHash')) {
+        return
     }
-    const refreshToken_Hash = await bcrypt.hash(this.refreshTokenHash,10)
-    this.refreshTokenHash= refreshToken_Hash;
+    const refreshToken_Hash = await bcrypt.hash(this.refreshTokenHash, 10)
+    this.refreshTokenHash = refreshToken_Hash;
 })
 sessionSchema.methods.compareRefresh = async function (refreshToken) {
-    return await bcrypt.compare(password,this.refreshToken)
+    return await bcrypt.compare(password, this.refreshToken)
 }
-const sessionModel = mongoose.model("session",sessionSchema)
-export default sessionSchema ;
+
+const sessionModel = mongoose.model("session", sessionSchema)
+
+
+export default sessionSchema;

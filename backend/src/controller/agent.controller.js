@@ -19,6 +19,17 @@ import {
 } from "@langchain/langgraph/prebuilt";
 import { countTokens } from '../utils/tokenBudget.js'
 import { InputSecurePipeline, OutputSecurePipeline } from '../security/SecurePipeline.js';
+import { Logger } from '../monitoring/logger.js'
+import { randomUUID } from 'crypto';
+
+
+
+export const fallbackModel = new ChatGroq({
+    model: "openai/gpt-oss-120b"
+});
+
+
+const logger = new Logger("agentController")
 
 const searchTool = new TavilySearch({
     maxResults: 5,
@@ -71,6 +82,7 @@ export const agentController = async (req, res) => {
     const body = req.body ?? {}
     const message = body.message
     const userID = req.user?._id;
+    let conversation = null
     if (!userID) {
         return res.status(401).json({ message: "Authentication required." })
     }
@@ -91,9 +103,8 @@ export const agentController = async (req, res) => {
                 message: "Input invalid — may be violent, self-harm, or sexually harmful"
             });
         }
-
         await ensureConversationStorage()
-        const conversation = await Conversation.findOne({
+        conversation = await Conversation.findOne({
             _id: conversationId,
             userId: userID
         })
@@ -116,6 +127,17 @@ export const agentController = async (req, res) => {
             content: message
         })
 
+        const startTime = performance.now()
+        const executionId = randomUUID();
+
+        // 1. Log request start
+
+        logger.info("LLM request started", {
+            executionId,
+            model: "groq - openai/gpt-oss-120b",
+            inputLength: message.length,
+        });
+        console.log("Invoking primary  agent with message:", message);
         const agent = await agentGraph.invoke(
             {
                 messages: [
@@ -182,7 +204,23 @@ the user's actual problem correctly and clearly.
             }
         );
 
+        const latencyMs = performance.now() - startTime;
+        console.log("agent", agent.messages.at(-1)?.usage_metadata)
+        const usage = agent.messages.at(-1)?.usage_metadata ?? {};
+
+        const inputTokens = usage.input_tokens ?? 0;
+        const outputTokens = usage.output_tokens ?? 0;
+
+        logger.info("LLM request completed", {
+            executionId,
+            latencyMs,
+            inputTokens,
+            outputTokens,
+            status: "success",
+        });
         const answer = agent.messages.at(-1)?.content
+
+
         if (typeof answer !== 'string') {
             throw new Error("LLM returned a non-text response")
         }
@@ -201,13 +239,50 @@ the user's actual problem correctly and clearly.
             role: "assistant",
             content: answer
         })
-
         return res.status(200).send(answer);
     }
     catch (error) {
-        console.error("Error invoking agent:", error);
-        return res.status(500).json({
-            message: "Something went wrong while processing the agent request."
+        logger.warn("Primary model failed", {
+            errorName: "primary err",
+            errorMessage: error.message,
         });
+
+        logger.info("Switching to fallback model", {
+            model: "gemini",
+        });
+
+        try {
+            const response = await fallbackModel.invoke(message);
+            if (typeof response.content !== 'string') {
+                throw new Error("Fallback model returned a non-text response")
+            }
+
+            const outputValidation = await new OutputSecurePipeline().process(response.content)
+            const cleanedAnswer = outputValidation.output
+            if (!cleanedAnswer || outputValidation.isSafe === false) {
+                return res.status(400).json({
+                    message: "Output invalid — may be violent, self-harm, or sexually harmful"
+                });
+            }
+
+            await Message.create({
+                userId: userID,
+                threadId: conversation.threadId,
+                conversationId: conversation._id,
+                role: "assistant",
+                content: cleanedAnswer
+            })
+            logger.info("Fallback model succeeded");
+            return res.status(200).send(cleanedAnswer);
+
+        } catch (fallbackError) {
+
+            logger.error("Both models failed", {
+                primaryError: "both model failed",
+                fallbackError: fallbackError.message,
+            });
+
+            throw fallbackError;
+        }
     }
 };

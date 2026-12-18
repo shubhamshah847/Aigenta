@@ -18,6 +18,10 @@ import { Document } from "@langchain/core/documents";
 import { getBm25Retriever, hybdridSearch } from '../utils/hybridSearch.js'
 
 import { BM25Retriever } from "@langchain/community/retrievers/bm25";
+import { Logger } from '../monitoring/logger.js'
+import { randomUUID } from 'node:crypto'
+
+const logger = new Logger("ragController")
 
 const connectedToDb = async () => {
     try {
@@ -48,10 +52,10 @@ const bm25Retrieve = (docs) => {
 export const uploadPdf = async (req, res) => {
     const file = req.file
     const userID = req.user._id
-    const name = req.file.originalname
     if (!file) {
         return res.status(400).json({ message: "file not found" })
     }
+    const name = file.originalname
     try {
         const buffer = await fs.readFile(file.path);
 
@@ -111,7 +115,11 @@ export const uploadPdf = async (req, res) => {
 
     }
     catch (err) {
-        console.log("err:---", err)
+        logger.error("PDF upload failed", {
+            fileName: name,
+            errorName: err.name,
+            errorMessage: err.message,
+        })
         return res.status(500).send("something went wrong")
     }
 }
@@ -151,10 +159,20 @@ export const generateMessage = async (chunk, message) => {
     //     throw new Error("Invalid Message or Not Enough Context");
     // }
 
-    const aiMsg = await llm.invoke([
-        {
-            role: "system",
-            content: `# SYSTEM PROMPT — UNIVERSAL STRICT-GROUNDING RAG ASSISTANT
+    const startTime = performance.now()
+    const executionId = randomUUID()
+
+    logger.info("LLM request started", {
+        executionId,
+        model: "groq - openai/gpt-oss-120b",
+        inputLength: message.length,
+    })
+
+    try {
+        const aiMsg = await llm.invoke([
+            {
+                role: "system",
+                content: `# SYSTEM PROMPT — UNIVERSAL STRICT-GROUNDING RAG ASSISTANT
 
 You are an intelligent document-based AI assistant. Your task is to answer user questions using the information provided in the retrieved document context.
 
@@ -222,10 +240,10 @@ Always preserve the original meaning and context.
 - Do not infer information from document titles alone.
 - If multiple documents are provided, distinguish which document supports each claim.
 - Never mix information from unrelated documents without explicitly`
-        },
-        {
-            role: "user",
-            content: `
+            },
+            {
+                role: "user",
+                content: `
             Context: 
             - dont ivent any information that is not present in the retrieved document chunks.
             ${chunk}
@@ -233,10 +251,31 @@ Always preserve the original meaning and context.
             User Question:
             ${message}
         `
-        }
-    ]);
-    console.log(aiMsg)
-    return aiMsg.content
+            }
+        ])
+
+        const latencyMs = performance.now() - startTime
+        const usage = aiMsg.usage_metadata ?? {}
+
+        logger.info("LLM request completed", {
+            executionId,
+            latencyMs,
+            inputTokens: usage.input_tokens ?? 0,
+            outputTokens: usage.output_tokens ?? 0,
+            status: "success",
+        })
+
+        return aiMsg.content
+    } catch (error) {
+        logger.error("LLM request failed", {
+            executionId,
+            latencyMs: performance.now() - startTime,
+            errorName: error.name,
+            errorMessage: error.message,
+            status: "failed",
+        })
+        throw error
+    }
 }
 
 export const getPdfFiles = async (req, res) => {

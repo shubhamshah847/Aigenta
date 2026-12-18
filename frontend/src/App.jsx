@@ -685,6 +685,7 @@ export default function App() {
     })
     const formData = new FormData()
     formData.append('pdf', file)
+    let uploadComplete = false
     try {
       const response = await fetch(apiUrl('/upload-pdf'), {
         method: 'POST',
@@ -697,7 +698,12 @@ export default function App() {
         return
       }
       if (!response.ok) throw new Error(parseErrorMessage(body, 'Could not upload this PDF.'))
+      uploadComplete = true
       restorePdfToList(file.name)
+      setPdfFiles((current) => [...new Set([...current, file.name])])
+      setSelectedPdf(file.name)
+      void loadPdfFiles(file.name).catch((error) => showToast(requestError(error, 'Could not refresh the PDF list.')))
+
       let conversationId = activeConversationId
       if (!conversationId || messages.length) {
         const conversation = await requestNewConversation()
@@ -706,14 +712,15 @@ export default function App() {
       }
       resetConversation()
       setActiveConversationId(conversationId)
-      setPdfFiles((current) => [...new Set([...current, file.name])])
-      setSelectedPdf(file.name)
       setToast(`${file.name} uploaded · ${formatBytes(file.size)}`)
-      void loadPdfFiles(file.name).catch((error) => showToast(requestError(error, 'Could not refresh the PDF list.')))
       await generateOverview(file.name, conversationId)
     } catch (error) {
-      setMessages([{ role: 'assistant', content: requestError(error, 'Could not upload this PDF. Please try again.') }])
-      showToast(requestError(error, 'Could not upload this PDF. Please try again.'))
+      const errorMessage = requestError(error, 'Please try again.')
+      const message = uploadComplete
+        ? `The PDF was uploaded, but setup failed. ${errorMessage}`
+        : `Could not upload this PDF. ${errorMessage}`
+      setMessages([{ role: 'assistant', content: message }])
+      showToast(message)
     } finally {
       setPending(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
