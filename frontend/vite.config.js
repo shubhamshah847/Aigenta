@@ -16,6 +16,7 @@ export default defineConfig({
       '/user-query': 'http://localhost:9000',
       '/upload-pdf': 'http://localhost:9000',
       '/agent': 'http://localhost:9000',
+      '/deepgram': 'http://localhost:9000',
       '/command': 'http://localhost:9000'
     }
   },

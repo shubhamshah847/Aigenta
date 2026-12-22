@@ -1,4 +1,4 @@
-import config from '../config/config.js'
+
 import userModel from "../model/user.model.js"
 import jwt from 'jsonwebtoken'
 
@@ -30,7 +30,7 @@ export const userRegister = async (req, res) => {
         })
         const token = jwt.sign({
             id: user._id
-        }, config.JWT_SECRET_KEY, {
+        }, process.env.JWT_SECRET_KEY, {
             expiresIn: "7d"
         })
         res.cookie('token', token, cookieOptions)
@@ -74,7 +74,7 @@ export const userLogin = async (req, res) => {
         }
         const token = jwt.sign({
             id: user._id
-        }, config.JWT_SECRET_KEY, {
+        }, process.env.JWT_SECRET_KEY, {
             expiresIn: "7d"
         })
         res.cookie('token', token, cookieOptions)
@@ -87,11 +87,9 @@ export const userLogin = async (req, res) => {
             messgae: "something went wrong"
         })
     }
-
-
 }
 
-export const userLogout = (_req, res) => {
+export const userLogout = (req, res) => {
     res.clearCookie('token', {
         httpOnly: cookieOptions.httpOnly,
         secure: cookieOptions.secure,

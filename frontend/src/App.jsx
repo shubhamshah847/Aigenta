@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
+import SpeechRecorder from './components/SpeechRecorder.jsx'
+import useDeepgram from './hooks/useDeepgram.js'
 import './styles.css'
 import './app.css'
 
@@ -185,17 +187,15 @@ function MessageItem({ message, index, copied, onCopy, onCopyCode }) {
         {isAssistant
           ? <MessageContent content={message.content} onCopyCode={onCopyCode} />
           : <div className="message-content">{message.content}</div>}
-        {isAssistant && (
-          <button
-            className="copy-response-button"
-            type="button"
-            onClick={() => void onCopy(message.content, index)}
-            aria-label={copied ? 'Response copied' : 'Copy response'}
-            title={copied ? 'Copied' : 'Copy response'}
-          >
-            {copied ? <CheckIcon /> : <CopyIcon />}
-          </button>
-        )}
+        <button
+          className="copy-response-button"
+          type="button"
+          onClick={() => void onCopy(message.content, index)}
+          aria-label={copied ? 'Message copied' : 'Copy message'}
+          title={copied ? 'Copied' : 'Copy message'}
+        >
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </button>
       </div>
     </article>
   )
@@ -299,6 +299,18 @@ export default function App() {
   const isBusy = Boolean(pending)
 
   const showToast = useCallback((message) => setToast(message), [])
+
+  const handleVoiceTranscript = useCallback((text) => {
+    setMessageText(text)
+    if (messageInputRef.current) {
+      messageInputRef.current.style.height = 'auto'
+      messageInputRef.current.style.height = `${Math.min(messageInputRef.current.scrollHeight, 150)}px`
+    }
+  }, [])
+  const { isListening, startListening, stopListening } = useDeepgram({
+    onTranscript: handleVoiceTranscript,
+    onError: showToast
+  })
 
   async function copyMessage(content, index) {
     try {
@@ -632,46 +644,6 @@ export default function App() {
     }
   }
 
-  async function generateOverview(fileName, conversationId) {
-    setActiveConversationId(conversationId)
-    setPending({
-      type: 'document',
-      title: 'Reading your PDF',
-      steps: ['Finding the document’s main topic', 'Identifying the key points', 'Writing a concise overview']
-    })
-    try {
-      const response = await fetch(apiUrl('/user-query'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ message: overviewPrompt, fileName, conversationId })
-      })
-      const body = await response.text()
-      if (response.status === 401) {
-        handleUnauthorized()
-        throw new Error('Sign in again to generate an overview.')
-      }
-      if (!response.ok) throw new Error(parseErrorMessage(body, 'Could not generate an overview.'))
-      setMessages([{
-        role: 'assistant',
-        content: body || 'I could not generate an overview for this PDF.',
-        fileName
-      }])
-      try {
-        await loadConversations()
-      } catch (error) {
-        showToast(requestError(error, 'Could not load conversations.'))
-      }
-    } catch (error) {
-      setMessages([{
-        role: 'assistant',
-        content: `The PDF was uploaded, but I could not generate its overview. ${requestError(error, 'Please try again.')}`
-      }])
-    } finally {
-      setPending(null)
-    }
-  }
-
   async function handleUpload(file) {
     if (!file || isBusy || creatingConversation) return
     if (!file.name.toLowerCase().endsWith('.pdf')) {
@@ -713,7 +685,11 @@ export default function App() {
       resetConversation()
       setActiveConversationId(conversationId)
       setToast(`${file.name} uploaded · ${formatBytes(file.size)}`)
-      await generateOverview(file.name, conversationId)
+      setMessages([{
+        role: 'assistant',
+        content: 'PDF uploaded successfully.',
+        fileName: file.name
+      }])
     } catch (error) {
       const errorMessage = requestError(error, 'Please try again.')
       const message = uploadComplete
@@ -730,6 +706,7 @@ export default function App() {
   async function sendMessage(text = messageText) {
     const message = text.trim()
     if (!message || isBusy || creatingConversation) return
+    if (isListening) stopListening()
     let conversationId = activeConversationId
     if (!conversationId) {
       try {
@@ -1171,6 +1148,14 @@ export default function App() {
                 </div>
                 <div className="composer-actions">
                   <span className="enter-hint">Enter to send · Shift + Enter for a new line</span>
+                  <SpeechRecorder
+                    isListening={isListening}
+                    onToggle={() => {
+                      if (isListening) stopListening()
+                      else void startListening(messageText)
+                    }}
+                    disabled={isBusy}
+                  />
                   <button className="send-button" type="button" aria-label="Send message" onClick={() => void sendMessage()} disabled={isBusy || messageText.trim().length === 0}>
                     <Icon><path d="M12 19V5m0 0L6 11m6-6 6 6" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></Icon>
                   </button>

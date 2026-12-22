@@ -1,6 +1,6 @@
 import userModel from "../models/user.model.js"
 import jwt from 'jsonwebtoken'
-import config from "../config/config.js"
+import config from "../config/process.env.js"
 const systemMiddleware =async(req,res,next)=>{
     const {token} = req.cookies
     if(!token){
@@ -9,7 +9,7 @@ const systemMiddleware =async(req,res,next)=>{
         })
     }
     try{
-    const decoded = jwt.verify(token,config.JWT_SECRET_KEY)
+    const decoded = jwt.verify(token,process.env.JWT_SECRET_KEY)
     console.log(decoded)
     const user = await userModel.findOne({
         _id:decoded.id

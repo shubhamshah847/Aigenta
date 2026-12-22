@@ -22,8 +22,6 @@ import { InputSecurePipeline, OutputSecurePipeline } from '../security/SecurePip
 import { Logger } from '../monitoring/logger.js'
 import { randomUUID } from 'crypto';
 
-
-
 export const fallbackModel = new ChatGroq({
     model: "openai/gpt-oss-120b"
 });

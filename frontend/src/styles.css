@@ -196,6 +196,22 @@ button { color: inherit; }
 .composer-tool svg { width: 15px; height: 15px; }
 .composer-actions { gap: 11px; }
 .enter-hint { color: #aaaCA7; font-size: 9px; }
+.mic-button { position: relative; isolation: isolate; display: grid; width: 29px; height: 29px; place-items: center; border: 1px solid #e3e6df; border-radius: 8px; color: #777d74; background: #f8f9f7; cursor: pointer; transition: color .2s, border-color .2s, background .2s, transform .2s; }
+.mic-button::before, .mic-button::after { position: absolute; z-index: -1; inset: -3px; border: 1px solid #b85a5a; border-radius: 10px; content: ""; opacity: 0; pointer-events: none; }
+.mic-button:hover:not(:disabled) { color: #4e6f53; border-color: #cbd7c9; background: #eef3ed; }
+.mic-button:disabled { opacity: .55; cursor: not-allowed; }
+.mic-button svg { width: 16px; height: 16px; }
+.mic-button.is-listening { color: #fff; border-color: #a84e4e; background: #b85a5a; animation: mic-pulse 1.25s ease-in-out infinite; }
+.mic-button.is-listening::before { animation: mic-ripple 1.5s ease-out infinite; }
+.mic-button.is-listening::after { animation: mic-ripple 1.5s ease-out .75s infinite; }
+.mic-button.is-listening svg { animation: mic-beat 1.25s ease-in-out infinite; }
+@keyframes mic-pulse { 0%, 100% { box-shadow: 0 0 0 0 #b85a5a33; } 50% { box-shadow: 0 0 0 5px #b85a5a18; } }
+@keyframes mic-ripple { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.75); opacity: 0; } }
+@keyframes mic-beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) {
+  .mic-button.is-listening, .mic-button.is-listening::before, .mic-button.is-listening::after, .mic-button.is-listening svg { animation: none; }
+  .mic-button.is-listening { box-shadow: 0 0 0 3px #b85a5a33; }
+}
 .send-button { display: grid; width: 29px; height: 29px; place-items: center; border: 0; border-radius: 8px; color: #fff; background: #668168; cursor: pointer; transition: background .2s, transform .2s; }
 .send-button:hover:not(:disabled) { transform: translateY(-1px); background: #4e6f53; }
 .send-button:disabled { color: #b6b9b3; background: #eeefec; cursor: not-allowed; }

@@ -18,15 +18,19 @@ export async function getBm25Retriever(userID, fileName) {
             documentName: fileName
         })
         .sort({ chunkIndex: 1 })
-        .select("text documentName")
+        .select("text documentName metadata")
         .lean()
 
     const docs = rows.map((row) => new Document({
         pageContent: row.text,
-        metadata: { documentName: row.documentName }
+        metadata: {
+            documentName: row.documentName,
+            page: row.metadata?.page,
+            sourceType: row.metadata?.page != null ? "image" : "text"
+        }
     }))
 
-    const retriever = BM25Retriever.fromDocuments(docs, { k: 2 })
+    const retriever = BM25Retriever.fromDocuments(docs, { k: 10 })
     bm25Cache.set(key, retriever)
     return retriever
 }

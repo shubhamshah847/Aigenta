@@ -13,13 +13,16 @@ import Conversation from '../model/conversation.model.js';
 import Message from '../model/message.model.js';
 import mongoose from "mongoose";
 import { ensureConversationStorage } from "../utils/conversationStorage.js";
-import {countTokens} from '../utils/tokenBudget.js'
+import { countTokens } from '../utils/tokenBudget.js'
 import { Document } from "@langchain/core/documents";
 import { getBm25Retriever, hybdridSearch } from '../utils/hybridSearch.js'
 
 import { BM25Retriever } from "@langchain/community/retrievers/bm25";
 import { Logger } from '../monitoring/logger.js'
 import { randomUUID } from 'node:crypto'
+import evaluationAI from '../monitoring/evals.js';
+import { describeImage, uploadp } from '../../test.js';
+import { StructureChunk } from '../utils/structureOutput.js';
 
 const logger = new Logger("ragController")
 
@@ -51,19 +54,31 @@ const bm25Retrieve = (docs) => {
 
 export const uploadPdf = async (req, res) => {
     const file = req.file
+    console.log(file)
     const userID = req.user._id
     if (!file) {
         return res.status(400).json({ message: "file not found" })
     }
     const name = file.originalname
+    const fileName = file.fileName
     try {
         const buffer = await fs.readFile(file.path);
 
         const pdfData = new PDFParse({ data: buffer });
 
         const result = await pdfData.getText();
-
-        console.log("result:", result);
+        console.log("result", result)
+        try {
+            const imageProcessing = await uploadp(file, userID)
+            console.log("imageProcessing:--", imageProcessing)
+        } catch (err) {
+            console.log("image processing err:---", err)
+        }
+        const pages = result.pages.map((page) => ({
+            pageNumber: page.num,
+            text: page.text.replace(/\s+/g, " ").trim()
+        }))
+        console.log("pages:--", pages)
         const cleanedText = result.text.replace(/\s+/g, " ").trim();
         if (!cleanedText) {
             return res.status(500).send("data is empty");
@@ -74,16 +89,64 @@ export const uploadPdf = async (req, res) => {
             chunkOverlap: 200
         })
         const chunks = await spiltter.createDocuments([cleanedText])
-        console.log("chunks:--", chunks)
 
 
+        const rawChunks = chunks.map((chunk, index) => ({
+            chunkID: `chunk-${index + 1}`,
+            rawContext: chunk.pageContent
+        }))
+        const responseChunk = await llm.invoke([
+            {
+                role: "system",
+                content: `You are a contextual chunk generator.
+
+            For every raw chunk:
+            1. Use the full description to understand its context.
+            2. Add relevant context to the raw chunk.
+            3. Preserve the original information.
+            4. Do not invent information.
+            5. Return the response strictly as valid JSON in the format: {"chunks":[{"chunkId":"chunk1","contextualizedText":"..."}]}.
+
+            Return exactly one contextualized chunk for every input chunk.
+            Preserve each chunkId.`
+            },
+            {
+                role: "user",
+                content: `
+                here is the original description : -${cleanedText}
+                Here is a userMessage :- 
+                ${JSON.stringify(rawChunks, null, 2)}
+                
+                `
+            },
+        ])
+        let parse
+        try {
+            parse = JSON.parse(responseChunk.content)
+        } catch (error) {
+            logger.warn("Contextual chunk response was invalid JSON; using raw PDF chunks", {
+                fileName: name,
+                errorMessage: error.message,
+            })
+            parse = {
+                chunks: rawChunks.map(({ chunkID, rawContext }) => ({
+                    chunkId: chunkID,
+                    contextualizedText: rawContext
+                }))
+            }
+        }
+        const strucutredOutputChunks = StructureChunk.structure(parse.chunks).chunks
+        console.log("strucutredOutputChunks:--", strucutredOutputChunks)
         const vectors = await embeddings.embedDocuments(
-            chunks.map((doc) => doc.pageContent)
+            strucutredOutputChunks.map((chunk) => chunk.contextualizedText)
         )
-        console.log("vectors:--", vectors)
-        const docs = chunks.map(chunk =>
+        if (!vectors || vectors.length !== strucutredOutputChunks.length) {
+            throw new Error("Image embedding count does not match the chunk count");
+        }
+
+        const docs = strucutredOutputChunks.map(chunk =>
             new Document({
-                pageContent: chunk.pageContent,
+                pageContent: chunk.contextualizedText,
                 metadata: {
                     userId: userID,
                     documentName: name,
@@ -94,23 +157,21 @@ export const uploadPdf = async (req, res) => {
         const bm25Retriever = new BM25Retriever(docs, {
             k: 3
         })
-        if (!vectors) {
-            return res.status(500).send("something went wrong ")
+        if (!vectors || vectors.length !== strucutredOutputChunks.length) {
+            throw new Error("Embedding count does not match PDF chunk count");
         }
 
-        const documents = chunks.map((chunk, index) => ({
+        const documents = strucutredOutputChunks.map((chunk, index) => ({
             thread_id: `chat-${userID}-bot`,
             documentName: name,
             chunkIndex: index,
-            text: chunk.pageContent,
+            text: chunk.contextualizedText,
             embedding: vectors[index],
             metadata: {
                 source: name
             }
         }));
-        const db = await documentModel.insertMany(documents);
-       console.log("db:--", db)
-
+        await documentModel.insertMany(documents);
         return res.status(201).end()
 
     }
@@ -143,22 +204,22 @@ export async function retrieveChunks(queryEmbedding, fileName, userID) {
             }
         }
     ]);
-
-    return results.map(result => new Document({
+console.log("result from db : ---- ",results)
+    const documents = results.map(result => new Document({
         pageContent: result.text,
         metadata: {
             documentName: result.documentName,
             thread_id: result.thread_id
         }
     }));
+    console.log("Vector retrieval sources:", documents.map((doc) => ({
+        sourceType: doc.metadata.sourceType,
+        page: doc.metadata.page ?? null
+    })));
+    return documents;
 }
 
 export const generateMessage = async (chunk, message) => {
-    console.log("chunk:- ", chunk, "mess:-", message)
-    // if (!chunk || !message) {
-    //     throw new Error("Invalid Message or Not Enough Context");
-    // }
-
     const startTime = performance.now()
     const executionId = randomUUID()
 
@@ -363,11 +424,11 @@ export const queryUser = async (req, res) => {
             fileName
         });
 
-        const embedding = await embeddings.embedDocuments([message])
-
-        if (!embedding) {
-            throw new Error("something went wrong")
+        const embedding = await embeddings.embedDocuments([message]);
+        if (!embedding || embedding.length !== 1) {
+            throw new Error("Message embedding was not generated");
         }
+
         const vectorRetriever = {
             invoke: async (query) => {
                 const queryEmbedding = await embeddings.embedQuery(query);
@@ -390,6 +451,10 @@ export const queryUser = async (req, res) => {
         const hybridRetriever = await hybdridSearch(bms25Retriever, vectorRetriever)
         console.log("hybridRetriever:--", hybridRetriever)
         const relevantDocs = await hybridRetriever.invoke(message)
+        console.log("Hybrid retrieval sources:", relevantDocs.map((doc) => ({
+            sourceType: doc.metadata.sourceType,
+            page: doc.metadata.page ?? null
+        })));
         // 2. Extract context
         const context = relevantDocs
             .map(doc => doc.pageContent)
@@ -401,7 +466,10 @@ export const queryUser = async (req, res) => {
             throw new Error("LLM returned a non-text response")
         }
         const outputValidation = await new OutputSecurePipeline().process(finalAnswer)
+
         const cleanedAnswer = outputValidation.output
+        const answer = await evaluationAI(cleanedAnswer, message)
+        console.log(answer)
         if (!cleanedAnswer || outputValidation.isSafe === false) {
             return res.status(400).json({
                 message: "Output invalid — may be violent, self-harm, or sexually harmful"
@@ -424,9 +492,6 @@ export const queryUser = async (req, res) => {
         console.log(err)
         return res.status(500).json({ message: "something went wrong" })
     }
-
-
-
 }
 
 
